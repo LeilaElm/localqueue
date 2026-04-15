@@ -1,36 +1,147 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LocalQueue
 
-## Getting Started
+Application SaaS de gestion de file d'attente virtuelle par QR code pour commerces physiques (coiffeurs, medecins, restaurants).
 
-First, run the development server:
+## Stack
+
+- Next.js 14 (App Router, TypeScript strict)
+- Supabase (Postgres, Realtime, Auth, RLS)
+- Tailwind CSS
+- Stripe Billing (abonnements)
+- Twilio SMS
+- Zod
+- qrcode
+
+## Prerequis
+
+- Node.js 20+
+- npm 10+
+- Projet Supabase
+- Compte Stripe (mode test pour commencer)
+- Compte Twilio (mode test possible)
+
+## Installation locale
+
+```bash
+npm install
+cp .env.example .env.local
+```
+
+Renseigne ensuite les variables dans `.env.local`.
+
+## Variables d'environnement
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+TWILIO_ACCOUNT_SID=
+TWILIO_AUTH_TOKEN=
+TWILIO_PHONE_NUMBER=
+STRIPE_SECRET_KEY=
+STRIPE_PUBLISHABLE_KEY=
+STRIPE_WEBHOOK_SECRET=
+STRIPE_PRICE_STARTER=
+STRIPE_PRICE_PRO=
+STRIPE_PRICE_CHAIN=
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+## Base de donnees Supabase
+
+Les migrations sont dans :
+
+- `supabase/migrations/001_initial.sql`
+- `supabase/migrations/002_queue_hardening.sql`
+
+Execution rapide via dashboard Supabase :
+
+1. Ouvre **SQL Editor**
+2. Cree une nouvelle query
+3. Execute `001_initial.sql`, puis `002_queue_hardening.sql`
+4. Clique **Run**
+
+Cette migration cree les tables `shops`, `services`, `queue_entries`, active RLS et ajoute les policies.
+
+## Lancer le projet
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Ouvre [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Build de verification :
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run build
+```
 
-## Learn More
+## Flux fonctionnels
 
-To learn more about Next.js, take a look at the following resources:
+- Auth commercant en magic link (`/login`, `/register`)
+- Creation auto du shop au premier login via callback auth
+- Dashboard temps reel (`/dashboard`)
+- Page client publique mobile (`/q/[shopSlug]`)
+- SMS Twilio sur join/call
+- QR code telechargeable HD (`/dashboard/qrcode`)
+- Checkout + portail Stripe (`/dashboard/settings`)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Configuration Stripe
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### 1) Products / Prices
 
-## Deploy on Vercel
+Cree 3 prix recurrents mensuels et reporte leurs IDs :
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- starter -> `STRIPE_PRICE_STARTER` (19 EUR)
+- pro -> `STRIPE_PRICE_PRO` (49 EUR)
+- chain -> `STRIPE_PRICE_CHAIN` (79 EUR)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### 2) Webhook Stripe
+
+Endpoint local/dev :
+
+- `POST /api/stripe/webhook`
+
+Events recommandes :
+
+- `checkout.session.completed`
+- `customer.subscription.created`
+- `customer.subscription.updated`
+- `customer.subscription.deleted`
+
+Copie le signing secret dans `STRIPE_WEBHOOK_SECRET`.
+
+## Configuration Twilio
+
+Webhook status callback (optionnel mais recommande) :
+
+- `POST /api/sms`
+
+Le projet loggue les erreurs d'envoi SMS sans bloquer le parcours utilisateur.
+
+## Deploiement Vercel
+
+1. Push le repo sur GitHub/GitLab/Bitbucket
+2. Import du projet dans Vercel
+3. Configure toutes les variables d'environnement (Production + Preview)
+4. Deploy
+5. Mets `NEXT_PUBLIC_APP_URL` sur l'URL publique Vercel
+6. Mets a jour les webhooks Stripe/Twilio vers ton domaine Vercel
+
+## Checklist post-deploiement
+
+- [ ] `npm run build` passe en local
+- [ ] migration SQL appliquee sur la base cible
+- [ ] auth magic link fonctionne sur domaine prod
+- [ ] join queue et realtime ok sur `/q/[slug]`
+- [ ] SMS join/call recus en conditions reelles
+- [ ] checkout Stripe + webhook + portail ok
+- [ ] redirection `/dashboard/upgrade` valide en cas d'abonnement expire
+
+## Scripts utiles
+
+- `npm run dev` : demarrage local
+- `npm run build` : build production
+- `npm run start` : run de la build
+- `npm run lint` : lint ESLint
